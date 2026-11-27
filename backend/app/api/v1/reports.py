@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.db.session import get_db
+from app.core.config import settings
 from app.models.report import InspectionReport
 from app.models.inspection import Inspection
 from app.schemas.report import (
@@ -14,6 +15,7 @@ from app.schemas.report import (
     InspectionReportCreate,
 )
 from app.services.report_generator import generate_pdf_report
+from app.services.media_storage import save_media_to_db, get_media_from_db
 
 router = APIRouter()
 
@@ -58,7 +60,15 @@ def get_reports(db: Session = Depends(get_db)):
             }
             pdf_url = None
             try:
-                pdf_url = generate_pdf_report(rpt_payload)
+                pdf_url = generate_pdf_report(
+                    rpt_payload,
+                    output_dir=os.path.join(settings.UPLOAD_DIR, "reports"),
+                )
+                save_media_to_db(
+                    db,
+                    pdf_url,
+                    os.path.join(settings.UPLOAD_DIR, "reports", os.path.basename(pdf_url)),
+                )
             except Exception as e:
                 print(f"Could not generate PDF: {e}")
 
@@ -118,7 +128,15 @@ def generate_report(data_in: InspectionReportCreate, db: Session = Depends(get_d
     # Generate physical PDF document
     pdf_url = data_in.download_url
     try:
-        pdf_url = generate_pdf_report(report_payload)
+        pdf_url = generate_pdf_report(
+            report_payload,
+            output_dir=os.path.join(settings.UPLOAD_DIR, "reports"),
+        )
+        save_media_to_db(
+            db,
+            pdf_url,
+            os.path.join(settings.UPLOAD_DIR, "reports", os.path.basename(pdf_url)),
+        )
     except Exception as e:
         print(f"Warning: could not render PDF report: {e}")
 
@@ -168,7 +186,8 @@ def download_report_pdf(report_id: str, db: Session = Depends(get_db)):
     if not item:
         raise HTTPException(status_code=404, detail="Report not found")
 
-    pdf_path = os.path.join("./uploads/reports", f"{report_id}.pdf")
+    reports_dir = os.path.join(settings.UPLOAD_DIR, "reports")
+    pdf_path = os.path.join(reports_dir, f"{report_id}.pdf")
     if not os.path.exists(pdf_path):
         # Regenerate if not on disk
         payload = {
@@ -184,7 +203,13 @@ def download_report_pdf(report_id: str, db: Session = Depends(get_db)):
             "recommendations": item.recommendations,
             "model_version": item.model_version,
         }
-        generate_pdf_report(payload)
+        pdf_url = generate_pdf_report(
+            payload,
+            output_dir=reports_dir,
+        )
+        save_media_to_db(db, pdf_url, os.path.join(reports_dir, os.path.basename(pdf_url)))
+        db.commit()
+        pdf_path = os.path.join(reports_dir, f"{report_id}.pdf")
 
     if os.path.exists(pdf_path):
         return FileResponse(
@@ -192,6 +217,9 @@ def download_report_pdf(report_id: str, db: Session = Depends(get_db)):
             filename=f"{report_id}_InfraScan_Audit_Report.pdf",
             media_type="application/pdf",
         )
+    media = get_media_from_db(db, f"uploads/reports/{report_id}.pdf")
+    if media:
+        return Response(content=media.data, media_type=media.content_type)
     raise HTTPException(status_code=404, detail="PDF report file could not be generated")
 
 @router.delete("/{report_id}")
