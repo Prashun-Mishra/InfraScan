@@ -25,6 +25,62 @@ const SUGGESTED_QUERIES = [
   'How does severity scoring work?',
 ]
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return (
+        <strong key={i} className="font-semibold text-slate-900">
+          {part.slice(2, -2)}
+        </strong>
+      )
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return (
+        <code
+          key={i}
+          className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-blue-700"
+        >
+          {part.slice(1, -1)}
+        </code>
+      )
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>
+  })
+}
+
+function FormattedMessage({ content }: { content: string }) {
+  const lines = content.split('\n')
+  return (
+    <div className="space-y-1.5">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trim()
+        if (!line) return <div key={idx} className="h-0.5" />
+        if (line.startsWith('### ') || line.startsWith('## ')) {
+          return (
+            <div key={idx} className="font-semibold text-slate-900 pt-1">
+              {renderInlineMarkdown(line.replace(/^#+\s*/, ''))}
+            </div>
+          )
+        }
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <div key={idx} className="flex gap-1.5 pl-1">
+              <span className="text-blue-500 font-bold shrink-0">•</span>
+              <span className="leading-relaxed">{renderInlineMarkdown(line.slice(2))}</span>
+            </div>
+          )
+        }
+        return (
+          <p key={idx} className="leading-relaxed">
+            {renderInlineMarkdown(line)}
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
 export function InfraScanChatbot() {
   const [open, setOpen] = useState(false)
   const [input, setInput] = useState('')
@@ -144,16 +200,31 @@ export function InfraScanChatbot() {
                   </div>
                 )}
                 <div
-                  className={`max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
+                  className={`max-w-[85%] rounded-xl px-3 py-2.5 text-xs leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-800 border border-slate-200 shadow-xs'
+                      ? 'bg-slate-900 text-white whitespace-pre-wrap'
+                      : 'bg-white text-slate-700 border border-slate-200 shadow-xs'
                   }`}
                 >
-                  {m.content}
-                  {m.sources && m.sources.length > 0 && (
-                    <div className="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap gap-1">
-                      {m.sources.map((src, idx) => (
+                  {m.role === 'assistant' ? (
+                    <FormattedMessage content={m.content} />
+                  ) : (
+                    m.content
+                  )}
+                  {m.role === 'assistant' && (m.mode || (m.sources && m.sources.length > 0)) && (
+                    <div className="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap items-center gap-1">
+                      {m.mode && (
+                        <span
+                          className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            m.mode === 'llm-rag'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {m.mode === 'llm-rag' ? 'Gemini AI' : 'Local RAG'}
+                        </span>
+                      )}
+                      {m.sources?.map((src, idx) => (
                         <span
                           key={idx}
                           className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"

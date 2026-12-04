@@ -293,23 +293,26 @@ def _call_llm_if_configured(
 
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={gemini_key}"
-            resp = requests.post(
-                url,
-                json={
-                    "contents": [{"role": "user", "parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
-                    "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600},
-                },
-                timeout=20,
-            )
-            if resp.ok:
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"]
-                if text:
-                    return text.strip()
-        except Exception as e:
-            print(f"[RAG] Gemini fallback notice: {e}")
+        for gemini_model in ("gemini-2.5-flash", "gemini-2.0-flash"):
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={gemini_key}"
+                resp = requests.post(
+                    url,
+                    json={
+                        "contents": [{"role": "user", "parts": [{"text": f"{system_prompt}\n\n{user_prompt}"}]}],
+                        "generationConfig": {"temperature": 0.2, "maxOutputTokens": 600},
+                    },
+                    timeout=20,
+                )
+                if resp.ok:
+                    data = resp.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"]
+                    if text:
+                        return text.strip()
+                else:
+                    print(f"[RAG] Gemini ({gemini_model}) HTTP {resp.status_code}: {resp.text[:200]}")
+            except Exception as e:
+                print(f"[RAG] Gemini ({gemini_model}) fallback notice: {e}")
 
     openai_key = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("GROQ_API_KEY", "").strip()
     if openai_key:
