@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -17,8 +17,8 @@ import {
   Camera,
   Info,
 } from 'lucide-react'
-import { DEMO_ASSETS } from '@/lib/api/mock-data'
 import { InfrastructureAsset, Inspection } from '@/types'
+import { AssetsService } from '@/lib/api/assets.service'
 
 interface NewInspectionWizardProps {
   initialAsset?: InfrastructureAsset | null
@@ -42,11 +42,21 @@ export function NewInspectionWizard({
   onSubmitInspection,
 }: NewInspectionWizardProps) {
   const [currentStep, setCurrentStep] = useState<number>(1)
+  const [assets, setAssets] = useState<InfrastructureAsset[]>([])
+  const [assetLoadError, setAssetLoadError] = useState<string | null>(null)
+
+  useEffect(() => {
+    AssetsService.getAll()
+      .then((rows) => {
+        setAssets(rows)
+        const selected = rows.find((asset) => asset.id === initialAsset?.id) || rows[0]
+        if (selected) setSelectedAssetId(selected.id)
+      })
+      .catch((error) => setAssetLoadError(error instanceof Error ? error.message : 'Assets could not be loaded.'))
+  }, [])
 
   // Step 1: Asset selection
-  const [selectedAssetId, setSelectedAssetId] = useState<string>(
-    initialAsset?.id || DEMO_ASSETS[0].id
-  )
+  const [selectedAssetId, setSelectedAssetId] = useState<string>(initialAsset?.id || '')
 
   // Step 2: Details
   const [title, setTitle] = useState('Pier & Substructure Damage Survey')
@@ -58,32 +68,13 @@ export function NewInspectionWizard({
   const [notes, setNotes] = useState('High-resolution macro images collected using calibrated drone sensor.')
 
   // Step 3 & 4: Uploads
-  const [uploadedFiles, setUploadedFiles] = useState<UploadedFilePreview[]>([
-    {
-      id: 'img-1',
-      name: 'pier4_south_macro_01.jpg',
-      size: 4210000,
-      previewUrl: 'https://images.unsplash.com/photo-1541888946425-d0fbb1861564?auto=format&fit=crop&w=800&q=80',
-      resolution: '4032 x 3024 (12.2 MP)',
-      blurStatus: 'Pass',
-      rotation: 0,
-    },
-    {
-      id: 'img-2',
-      name: 'pier4_south_macro_02.jpg',
-      size: 3890000,
-      previewUrl: 'https://images.unsplash.com/photo-1590486803833-1c5dc8ddd4c8?auto=format&fit=crop&w=800&q=80',
-      resolution: '4032 x 3024 (12.2 MP)',
-      blurStatus: 'Pass',
-      rotation: 0,
-    },
-  ])
+  const [uploadedFiles, setUploadedFiles] = useState<UploadedFilePreview[]>([])
   const [realFiles, setRealFiles] = useState<File[]>([])
 
   // Step 5: Engineer Confirmation
   const [confirmedAccuracy, setConfirmedAccuracy] = useState(false)
 
-  const selectedAsset = DEMO_ASSETS.find((a) => a.id === selectedAssetId) || DEMO_ASSETS[0]
+  const selectedAsset = assets.find((asset) => asset.id === selectedAssetId)
 
   const handleSimulatedDrop = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -94,8 +85,8 @@ export function NewInspectionWizard({
         name: f.name,
         size: f.size,
         previewUrl: URL.createObjectURL(f),
-        resolution: '3840 x 2160 (4K UHD)',
-        blurStatus: 'Pass',
+        resolution: 'Pending server analysis',
+        blurStatus: 'Warning',
         rotation: 0,
       }))
       setUploadedFiles([...uploadedFiles, ...newItems])
@@ -109,33 +100,38 @@ export function NewInspectionWizard({
   }
 
   const handleRemove = (id: string) => {
-    setUploadedFiles(uploadedFiles.filter((f) => f.id !== id))
+    const index = uploadedFiles.findIndex((file) => file.id === id)
+    setUploadedFiles((current) => current.filter((file) => file.id !== id))
+    if (index >= 0) setRealFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
   }
 
   const handleFinalSubmit = () => {
+    if (assetLoadError) {
+      alert(assetLoadError)
+      return
+    }
+    if (!selectedAsset) {
+      alert('Select an asset from the database before creating an inspection.')
+      return
+    }
+    if (realFiles.length === 0) {
+      alert('Upload at least one real inspection image before continuing.')
+      return
+    }
     const inspectionData: Partial<Inspection> = {
       assetId: selectedAsset.id,
       assetName: selectedAsset.name,
       assetType: selectedAsset.type,
       title,
+      notes,
       inspectionType,
       inspectorName,
       priority,
       status: 'Processing',
-      overallSeverity: 'Moderate',
-      findingsCount: 4,
+      overallSeverity: 'None',
+      findingsCount: 0,
       date: new Date().toISOString().split('T')[0],
-      images: uploadedFiles.map((f, idx) => ({
-        id: `IMG-${Date.now()}-${idx}`,
-        filename: f.name,
-        url: f.previewUrl,
-        uploadedAt: new Date().toISOString(),
-        resolution: f.resolution,
-        fileSizeBytes: f.size,
-        qualityScore: 92,
-        blurScore: f.blurStatus,
-        findings: [],
-      })),
+      images: [],
     }
     onSubmitInspection(inspectionData, realFiles)
   }
@@ -190,17 +186,20 @@ export function NewInspectionWizard({
                   className="form-select"
                   value={selectedAssetId}
                   onChange={(e) => setSelectedAssetId(e.target.value)}
+                  disabled={assets.length === 0}
                 >
-                  {DEMO_ASSETS.map((asset) => (
+                  <option value="">Select a saved asset</option>
+                  {assets.map((asset) => (
                     <option key={asset.id} value={asset.id}>
                       {asset.name} ({asset.id}) · {asset.type}
                     </option>
                   ))}
                 </select>
               </div>
+              {assetLoadError && <p role="alert" className="text-xs text-red-700">{assetLoadError}</p>}
 
               {/* Asset Card Preview */}
-              <div className="border border-slate-200 rounded-lg p-4 bg-slate-50 text-xs space-y-2">
+              {selectedAsset ? <div className="border border-slate-200 rounded-lg p-4 bg-slate-50 text-xs space-y-2">
                 <div className="flex justify-between items-center">
                   <strong className="text-sm text-slate-900">{selectedAsset.name}</strong>
                   <span className="badge badge-blue">{selectedAsset.type}</span>
@@ -223,7 +222,7 @@ export function NewInspectionWizard({
                     <b>{selectedAsset.lastInspectionDate}</b>
                   </div>
                 </div>
-              </div>
+              </div> : <p className="text-xs text-slate-500">No saved assets available. Add an asset before creating an inspection.</p>}
             </div>
           )}
 
@@ -420,7 +419,7 @@ export function NewInspectionWizard({
                 <div className="grid grid-cols-2 gap-3 text-slate-700">
                   <div>
                     <span className="text-slate-400 block text-[10px] font-bold">STRUCTURE</span>
-                    <b>{selectedAsset.name}</b> ({selectedAsset.type})
+                    <b>{selectedAsset?.name || 'No asset selected'}</b> ({selectedAsset?.type || '-'})
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[10px] font-bold">TITLE</span>

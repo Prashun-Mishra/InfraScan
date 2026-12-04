@@ -18,6 +18,7 @@ from app.services.preprocessing import assess_and_preprocess_image
 from app.services.ai_pipeline import run_inspection_ai_pipeline
 from app.services.report_generator import generate_pdf_report
 from app.services.media_storage import save_media_to_db
+from app.services.notifications import create_notification
 
 router = APIRouter()
 
@@ -67,6 +68,7 @@ def create_inspection(data_in: InspectionCreate, db: Session = Depends(get_db)):
         asset_name=data_in.asset_name,
         asset_type=data_in.asset_type or "Bridge",
         title=data_in.title,
+        notes=data_in.notes,
         inspection_type=data_in.inspection_type or "Routine",
         inspector_id=data_in.inspector_id or "USR-001",
         inspector_name=data_in.inspector_name or "Jordan Smith, PE",
@@ -148,6 +150,7 @@ async def preprocess_image_endpoint(
     if result.get("preprocessedUrl"):
         prep_file = os.path.join(prep_dir, os.path.basename(result["preprocessedUrl"]))
         save_media_to_db(db, result["preprocessedUrl"], prep_file)
+    db.commit()
     return result
 
 @router.post("/{inspection_id}/analyze")
@@ -169,6 +172,8 @@ def analyze_inspection_image(
 
     # Fetch parent inspection & asset metadata
     insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
+    if not insp:
+        raise HTTPException(status_code=404, detail="Inspection not found")
     asset_type = "Bridge"
     asset_importance = "High"
     if insp:
@@ -263,6 +268,11 @@ def analyze_inspection_image(
         pdf_url = None
         try:
             pdf_url = generate_pdf_report(rpt_payload)
+            save_media_to_db(
+                db,
+                pdf_url,
+                os.path.join(settings.UPLOAD_DIR, "reports", os.path.basename(pdf_url)),
+            )
         except Exception as e:
             print(f"Could not generate PDF: {e}")
 
@@ -289,8 +299,18 @@ def analyze_inspection_image(
             if pdf_url:
                 rpt.download_url = pdf_url
 
-        db.commit()
-        db.refresh(insp)
+        create_notification(
+            db,
+            insp.inspector_id,
+            "Inspection completed",
+            f"Analysis completed for {insp.asset_name}",
+            f"{len(findings)} finding(s) recorded with {ai_result['overallSeverity']} severity.",
+            "Critical" if ai_result["overallSeverity"] == "Critical" else "Warning",
+            "Analysis Results",
+        )
+
+    db.commit()
+    db.refresh(insp)
 
     return {
         "inspectionId": inspection_id,

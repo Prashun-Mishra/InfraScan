@@ -17,7 +17,6 @@ import {
   Sparkles,
   ArrowUpRight,
 } from 'lucide-react'
-import { DEMO_ASSETS, DEMO_INSPECTIONS, DEMO_WORK_ORDERS } from '@/lib/api/mock-data'
 import {
   MaintenanceWorkOrder,
   WorkOrderPriority,
@@ -53,19 +52,20 @@ const REMEDIATION_TEMPLATES = [
 ]
 
 export function MaintenanceView() {
-  const [workOrders, setWorkOrders] = useState<MaintenanceWorkOrder[]>(DEMO_WORK_ORDERS)
-  const [assets, setAssets] = useState<InfrastructureAsset[]>(DEMO_ASSETS)
-  const [inspections, setInspections] = useState<Inspection[]>(DEMO_INSPECTIONS)
+  const [workOrders, setWorkOrders] = useState<MaintenanceWorkOrder[]>([])
+  const [assets, setAssets] = useState<InfrastructureAsset[]>([])
+  const [inspections, setInspections] = useState<Inspection[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [priorityFilter, setPriorityFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [showCreateModal, setShowCreateModal] = useState(false)
 
   // New Work Order Form State
-  const [selectedInspId, setSelectedInspId] = useState<string>('INSP-2024-0248')
+  const [selectedInspId, setSelectedInspId] = useState<string>('')
   const [newOrder, setNewOrder] = useState({
     title: 'Low-Viscosity Epoxy Resin Crack Injection & Structural Sealing',
-    assetId: DEMO_ASSETS[0].id,
+    assetId: '',
     priority: 'High Priority' as WorkOrderPriority,
     assignedTeam: 'Specialized Concrete Rehabilitation Unit',
     assignedEngineer: 'Sarah Lin',
@@ -83,14 +83,13 @@ export function MaintenanceView() {
         AssetsService.getAll(),
         InspectionsService.getAll(),
       ])
-      if (allWos && allWos.length > 0) setWorkOrders(allWos)
-      if (allAssets && allAssets.length > 0) setAssets(allAssets)
-      if (allInsps && allInsps.length > 0) {
-        setInspections(allInsps)
-        setSelectedInspId(allInsps[0].id)
-      }
-    } catch {
-      // fallback
+      setWorkOrders(allWos)
+      setAssets(allAssets)
+      setInspections(allInsps)
+      setSelectedInspId(allInsps[0]?.id || '')
+      setNewOrder((current) => ({ ...current, assetId: current.assetId || allAssets[0]?.id || '' }))
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Maintenance data could not be loaded.')
     }
   }
 
@@ -146,7 +145,11 @@ export function MaintenanceView() {
       alert('Please enter a work order title')
       return
     }
-    const asset = assets.find((a) => a.id === newOrder.assetId) || assets[0]
+    const asset = assets.find((a) => a.id === newOrder.assetId)
+    if (!asset || !selectedInspId) {
+      alert('Select an existing asset and inspection before creating a work order.')
+      return
+    }
     const payload = {
       ...newOrder,
       assetName: asset.name,
@@ -155,15 +158,11 @@ export function MaintenanceView() {
     }
     try {
       const created = await MaintenanceService.create(payload)
-      setWorkOrders([created, ...workOrders])
+      setWorkOrders((current) => [created, ...current])
       alert(`✓ Maintenance work order ${created.id} issued and assigned!`)
     } catch {
-      const fallbackOrder: MaintenanceWorkOrder = {
-        ...payload,
-        id: `WO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-        createdAt: new Date().toISOString().split('T')[0],
-      }
-      setWorkOrders([fallbackOrder, ...workOrders])
+      alert('Work order was not saved. Check the backend connection and try again.')
+      return
     }
     setShowCreateModal(false)
   }
@@ -177,26 +176,17 @@ export function MaintenanceView() {
         ? 'Completed'
         : 'Assigned'
 
-    setWorkOrders(
-      workOrders.map((wo) =>
-        wo.id === id
-          ? {
-              ...wo,
-              status: nextStatus,
-              completedAt: nextStatus === 'Completed' ? new Date().toISOString().split('T')[0] : undefined,
-            }
-          : wo
-      )
-    )
     try {
-      await MaintenanceService.updateStatus(id, nextStatus)
+      const updated = await MaintenanceService.updateStatus(id, nextStatus)
+      setWorkOrders((current) => current.map((workOrder) => workOrder.id === id ? updated : workOrder))
     } catch (e) {
-      console.warn('Work order status notice:', e)
+      alert(e instanceof Error ? `Status was not saved: ${e.message}` : 'Status was not saved.')
     }
   }
 
   return (
     <div className="page-wrap">
+      {loadError && <div role="alert" className="panel mb-4 text-sm text-red-700">{loadError}</div>}
       {/* Header */}
       <section className="page-heading">
         <div>

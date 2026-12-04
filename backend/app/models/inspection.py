@@ -10,6 +10,7 @@ class Inspection(Base):
     asset_name = Column(String, nullable=False)
     asset_type = Column(String, default="Bridge")
     title = Column(String, nullable=False)
+    notes = Column(String, nullable=True)
     inspection_type = Column(String, default="Routine")
     inspector_id = Column(String, default="USR-001")
     inspector_name = Column(String, default="Jordan Smith, PE")

@@ -21,7 +21,6 @@ import {
   TrendingUp,
   Layers,
 } from 'lucide-react'
-import { DEMO_ASSETS, DEMO_INSPECTIONS, DEMO_WORK_ORDERS } from '@/lib/api/mock-data'
 import { InfrastructureAsset, InfrastructureType, Inspection, MaintenanceWorkOrder } from '@/types'
 import { AssetsService } from '@/lib/api/assets.service'
 import { InspectionsService } from '@/lib/api/inspections.service'
@@ -44,9 +43,10 @@ interface AssetsViewProps {
 }
 
 export function AssetsView({ onNavigate, onOpenNewInspectionForAsset }: AssetsViewProps) {
-  const [assets, setAssets] = useState<InfrastructureAsset[]>(DEMO_ASSETS)
-  const [allInspections, setAllInspections] = useState<Inspection[]>(DEMO_INSPECTIONS)
-  const [allWorkOrders, setAllWorkOrders] = useState<MaintenanceWorkOrder[]>(DEMO_WORK_ORDERS)
+  const [assets, setAssets] = useState<InfrastructureAsset[]>([])
+  const [allInspections, setAllInspections] = useState<Inspection[]>([])
+  const [allWorkOrders, setAllWorkOrders] = useState<MaintenanceWorkOrder[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState<string>('ALL')
   const [selectedCondition, setSelectedCondition] = useState<string>('ALL')
@@ -74,21 +74,13 @@ export function AssetsView({ onNavigate, onOpenNewInspectionForAsset }: AssetsVi
   })
 
   useEffect(() => {
-    AssetsService.getAll()
-      .then((data) => {
-        if (data && data.length > 0) setAssets(data)
+    Promise.all([AssetsService.getAll(), InspectionsService.getAll(), MaintenanceService.getAll()])
+      .then(([assetRows, inspectionRows, workOrderRows]) => {
+        setAssets(assetRows)
+        setAllInspections(inspectionRows)
+        setAllWorkOrders(workOrderRows)
       })
-      .catch(() => {})
-    InspectionsService.getAll()
-      .then((data) => {
-        if (data && data.length > 0) setAllInspections(data)
-      })
-      .catch(() => {})
-    MaintenanceService.getAll()
-      .then((data) => {
-        if (data && data.length > 0) setAllWorkOrders(data)
-      })
-      .catch(() => {})
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Asset data could not be loaded.'))
   }, [])
 
   const filteredAssets = assets.filter((asset) => {
@@ -115,17 +107,11 @@ export function AssetsView({ onNavigate, onOpenNewInspectionForAsset }: AssetsVi
     }
     try {
       const created = await AssetsService.create(payload)
-      setAssets([created, ...assets])
-    } catch {
-      const fallbackAsset: InfrastructureAsset = {
-        ...payload,
-        id: `AST-${newAsset.type.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`,
-        openFindingsCount: 0,
-        maintenanceHistoryCount: 0,
-      }
-      setAssets([fallbackAsset, ...assets])
+      setAssets((current) => [created, ...current])
+      setShowCreateModal(false)
+    } catch (error) {
+      alert(error instanceof Error ? `Asset was not saved: ${error.message}` : 'Asset was not saved.')
     }
-    setShowCreateModal(false)
   }
 
   // Linked inspections & work orders for detail modal
@@ -139,6 +125,7 @@ export function AssetsView({ onNavigate, onOpenNewInspectionForAsset }: AssetsVi
   return (
     <div className="page-wrap">
       {/* Header */}
+      {loadError && <div role="alert" className="panel mb-4 text-sm text-red-700">{loadError}</div>}
       <section className="page-heading">
         <div>
           <p className="eyebrow">INFRASTRUCTURE ASSET REGISTER</p>

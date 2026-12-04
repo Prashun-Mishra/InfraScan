@@ -147,6 +147,7 @@ export interface Inspection {
   assetName: string
   assetType: InfrastructureType
   title: string
+  notes?: string
   inspectionType: 'Routine' | 'Emergency' | 'Post-Incident' | 'Baseline' | 'Regulatory'
   inspectorId: string
   inspectorName: string

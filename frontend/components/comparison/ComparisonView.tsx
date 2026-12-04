@@ -14,7 +14,6 @@ import {
   ScanEye,
   CheckCircle2,
 } from 'lucide-react'
-import { DEMO_ASSETS, DEMO_INSPECTIONS } from '@/lib/api/mock-data'
 import { Inspection, InfrastructureAsset, DamageFinding } from '@/types'
 import { InspectionsService } from '@/lib/api/inspections.service'
 import { AssetsService } from '@/lib/api/assets.service'
@@ -25,10 +24,11 @@ interface ComparisonViewProps {
 }
 
 export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
-  const [inspections, setInspections] = useState<Inspection[]>(DEMO_INSPECTIONS)
-  const [assets, setAssets] = useState<InfrastructureAsset[]>(DEMO_ASSETS)
-  const [selectedAssetId, setSelectedAssetId] = useState<string>('AST-BRG-0048')
-  const [baselineInspId, setBaselineInspId] = useState<string>('INSP-2024-0248')
+  const [inspections, setInspections] = useState<Inspection[]>([])
+  const [assets, setAssets] = useState<InfrastructureAsset[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [selectedAssetId, setSelectedAssetId] = useState<string>('')
+  const [baselineInspId, setBaselineInspId] = useState<string>('')
   const [currentInspId, setCurrentInspId] = useState<string>('')
   const [sliderPosition, setSliderPosition] = useState<number>(50)
   const [viewMode, setViewMode] = useState<'slider' | 'side-by-side'>('slider')
@@ -36,12 +36,11 @@ export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
 
   // Load live data from FastAPI backend
   useEffect(() => {
-    Promise.all([
-      InspectionsService.getAll().catch(() => DEMO_INSPECTIONS),
-      AssetsService.getAll().catch(() => DEMO_ASSETS),
-    ]).then(([allInsps, allAssets]) => {
-      if (allInsps && allInsps.length > 0) setInspections(allInsps)
-      if (allAssets && allAssets.length > 0) setAssets(allAssets)
+    Promise.all([InspectionsService.getAll(), AssetsService.getAll()])
+      .then(([allInsps, allAssets]) => {
+      setInspections(allInsps)
+      setAssets(allAssets)
+      setSelectedAssetId((current) => current || allInsps[0]?.assetId || allAssets[0]?.id || '')
 
       // If activeInspectionId passed, locate it
       const targetId = activeInspectionId || allInsps[0]?.id
@@ -60,9 +59,10 @@ export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
           setBaselineInspId(assetInsps[assetInsps.length - 1].id)
         }
       } else {
-        setCurrentInspId(allInsps[0]?.id || 'INSP-2024-0248')
+        setCurrentInspId(allInsps[0]?.id || '')
       }
-    })
+      })
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Comparison data could not be loaded.'))
   }, [activeInspectionId])
 
   // Available inspections for selected asset
@@ -92,19 +92,19 @@ export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
   // Extract measurements helper
   const getMeasurements = (insp?: Inspection | null) => {
     if (!insp) return { length: 412, maxWidth: 14.2, avgWidth: 8.4, findingsCount: 1 }
-    let length = 412
-    let maxWidth = 14.2
-    let avgWidth = 8.4
-    let findingsCount = insp.findingsCount || 1
+    let length = 0
+    let maxWidth = 0
+    let avgWidth = 0
+    let findingsCount = insp.findingsCount || 0
 
     if (insp.images) {
       for (const img of insp.images) {
         if (img.findings && img.findings.length > 0) {
           const firstFinding = img.findings[0]
           if (firstFinding.measurements) {
-            length = firstFinding.measurements.crackLengthPx || length
-            maxWidth = firstFinding.measurements.maxWidthPx || maxWidth
-            avgWidth = firstFinding.measurements.avgWidthPx || avgWidth
+            length = firstFinding.measurements.crackLengthPx
+            maxWidth = firstFinding.measurements.maxWidthPx
+            avgWidth = firstFinding.measurements.avgWidthPx
           }
           break
         }
@@ -129,19 +129,18 @@ export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
       : '0.0'
 
   // Time delta
-  const baselineDate = baselineInsp?.date || '2024-09-24'
-  const currentDate = currentInsp?.date || new Date().toISOString().split('T')[0]
-  const daysDiff = Math.max(
-    1,
-    Math.round(
-      Math.abs(new Date(currentDate).getTime() - new Date(baselineDate).getTime()) / (1000 * 3600 * 24)
-    )
-  )
+  const baselineDate = baselineInsp?.date || 'No baseline date'
+  const currentDate = currentInsp?.date || 'No current date'
+  const baselineTime = baselineInsp ? new Date(baselineInsp.date).getTime() : Number.NaN
+  const currentTime = currentInsp ? new Date(currentInsp.date).getTime() : Number.NaN
+  const daysDiff = Number.isFinite(baselineTime) && Number.isFinite(currentTime)
+    ? Math.round(Math.abs(currentTime - baselineTime) / (1000 * 3600 * 24))
+    : 0
 
   // Resolve media URLs
   const getInspImage = (insp?: Inspection | null): string => {
     if (!insp || !insp.images || insp.images.length === 0) {
-      return '/samples/baseline_concrete.jpg'
+      return ''
     }
     const realImg =
       insp.images.find(
@@ -156,23 +155,23 @@ export function ComparisonView({ activeInspectionId }: ComparisonViewProps) {
     if (realImg?.url && !realImg.url.startsWith('blob:')) {
       return getFullMediaUrl(realImg.url)
     }
-    return '/samples/baseline_concrete.jpg'
+    return ''
   }
 
   const getOverlayImage = (insp: Inspection | null | undefined, mode: 'ai-mask' | 'heatmap'): string => {
-    if (!insp || !insp.images) return '/samples/annotated_crack.jpg'
+    if (!insp || !insp.images) return ''
     const imgWithFindings = insp.images.find((img) => img.maskUrl || img.heatmapUrl) || insp.images[0]
 
     if (mode === 'heatmap') {
       if (imgWithFindings?.heatmapUrl) return getFullMediaUrl(imgWithFindings.heatmapUrl)
-      return '/samples/heatmap_concrete.jpg'
+      return ''
     }
     // ai-mask / annotated
     if (imgWithFindings?.filename) {
       return getFullMediaUrl(`/uploads/inspections/annotated_${imgWithFindings.filename}`)
     }
     if (imgWithFindings?.maskUrl) return getFullMediaUrl(imgWithFindings.maskUrl)
-    return '/samples/annotated_crack.jpg'
+    return ''
   }
 
   // Display URLs depending on comparisonMode

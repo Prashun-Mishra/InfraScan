@@ -14,7 +14,6 @@ import {
   Ruler,
   Plus,
 } from 'lucide-react'
-import { DEMO_REPORTS } from '@/lib/api/mock-data'
 import { InspectionReport, Inspection } from '@/types'
 import { ReportsService } from '@/lib/api/reports.service'
 import { InspectionsService } from '@/lib/api/inspections.service'
@@ -25,37 +24,36 @@ interface ReportsViewProps {
 }
 
 export function ReportsView({ targetInspectionId }: ReportsViewProps) {
-  const [reports, setReports] = useState<InspectionReport[]>(DEMO_REPORTS)
+  const [reports, setReports] = useState<InspectionReport[]>([])
   const [search, setSearch] = useState('')
   const [selectedReport, setSelectedReport] = useState<InspectionReport | null>(null)
   const [showGenerateModal, setShowGenerateModal] = useState(false)
   const [availableInspections, setAvailableInspections] = useState<Inspection[]>([])
   const [selectedInspId, setSelectedInspId] = useState<string>('')
   const [generating, setGenerating] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const loadReports = async () => {
     try {
       const data = await ReportsService.getAll()
-      if (data && data.length > 0) {
-        setReports(data)
-        if (targetInspectionId) {
-          const match = data.find((r) => r.inspectionId === targetInspectionId)
-          if (match) setSelectedReport(match)
-        }
+      setReports(data)
+      if (targetInspectionId) {
+        const match = data.find((r) => r.inspectionId === targetInspectionId)
+        if (match) setSelectedReport(match)
       }
-    } catch {
-      // fallback
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Reports could not be loaded.')
     }
   }
 
   useEffect(() => {
     loadReports()
-    InspectionsService.getAll().then((insps) => {
-      if (insps && insps.length > 0) {
+    InspectionsService.getAll()
+      .then((insps) => {
         setAvailableInspections(insps)
-        setSelectedInspId(targetInspectionId || insps[0].id)
-      }
-    })
+        setSelectedInspId(targetInspectionId || insps[0]?.id || '')
+      })
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Inspections could not be loaded.'))
   }, [targetInspectionId])
 
   const filtered = reports.filter((r) =>
@@ -106,6 +104,8 @@ export function ReportsView({ targetInspectionId }: ReportsViewProps) {
       await loadReports()
       setSelectedReport(created)
       setShowGenerateModal(false)
+    } catch (error) {
+      alert(error instanceof Error ? `Report was not saved: ${error.message}` : 'Report was not saved.')
     } finally {
       setGenerating(false)
     }
@@ -130,6 +130,7 @@ export function ReportsView({ targetInspectionId }: ReportsViewProps) {
       </section>
 
       {/* Filter Bar */}
+      {loadError && <div role="alert" className="panel mt-4 text-sm text-red-700">{loadError}</div>}
       <div className="context-bar">
         <div className="table-search w-64 bg-white">
           <Search />

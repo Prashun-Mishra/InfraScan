@@ -26,6 +26,8 @@ services:
         fromDatabase:
           name: infrascan-db
           property: connectionString
+      - key: SEED_DEMO_DATA
+        value: "false"
     healthCheckPath: /health
 
   # 2. Next.js 14 Frontend Web Service

@@ -51,6 +51,7 @@ class InspectionBase(CamelModel):
     asset_name: str
     asset_type: Optional[str] = "Bridge"
     title: str
+    notes: Optional[str] = None
     inspection_type: Optional[str] = "Routine"
     inspector_id: Optional[str] = "USR-001"
     inspector_name: Optional[str] = "Jordan Smith, PE"

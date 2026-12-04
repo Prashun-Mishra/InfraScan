@@ -1,27 +1,15 @@
 import { Inspection, InspectionStatus } from '@/types'
-import { DEMO_INSPECTIONS } from './mock-data'
-import { IS_DEMO_MODE, apiFetch } from './client'
-
-let localInspections: Inspection[] = [...DEMO_INSPECTIONS]
+import { apiFetch } from './client'
 
 export const InspectionsService = {
   async getAll(): Promise<Inspection[]> {
-    try {
-      const res = await apiFetch<Inspection[]>('/api/v1/inspections')
-      return res.data
-    } catch {
-      return [...localInspections]
-    }
+    const res = await apiFetch<Inspection[]>('/api/v1/inspections')
+    return res.data
   },
 
   async getById(id: string): Promise<Inspection | null> {
-    try {
-      const res = await apiFetch<Inspection>(`/api/v1/inspections/${id}`)
-      return res.data
-    } catch {
-      const item = localInspections.find((i) => i.id === id) || null
-      return item
-    }
+    const res = await apiFetch<Inspection>(`/api/v1/inspections/${id}`)
+    return res.data
   },
 
   async create(data: Partial<Inspection>): Promise<Inspection> {
@@ -51,7 +39,6 @@ export const InspectionsService = {
       method: 'POST',
       body: JSON.stringify(newInsp),
     })
-    localInspections = [res.data, ...localInspections]
     return res.data
   },
 
@@ -83,35 +70,14 @@ export const InspectionsService = {
     comments: string,
     reviewer: string
   ): Promise<Inspection> {
-    try {
-      const res = await apiFetch<Inspection>(`/api/v1/inspections/${id}/review`, {
-        method: 'POST',
-        body: JSON.stringify({ reviewStatus, comments, reviewer }),
-      })
-      return res.data
-    } catch {
-      localInspections = localInspections.map((i) =>
-        i.id === id
-          ? {
-              ...i,
-              engineerReviewStatus: reviewStatus,
-              engineerComments: comments,
-              reviewedBy: reviewer,
-              reviewedAt: new Date().toISOString(),
-              status: reviewStatus === 'Approved' ? 'Completed' : 'Pending Engineer Review',
-            }
-          : i
-      )
-      return localInspections.find((i) => i.id === id)!
-    }
+    const res = await apiFetch<Inspection>(`/api/v1/inspections/${id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ reviewStatus, comments, reviewer }),
+    })
+    return res.data
   },
 
   async delete(id: string): Promise<void> {
-    try {
-      await apiFetch(`/api/v1/inspections/${id}`, { method: 'DELETE' })
-    } catch (err) {
-      console.warn('Delete inspection failed on backend:', err)
-    }
-    localInspections = localInspections.filter((i) => i.id !== id)
+    await apiFetch(`/api/v1/inspections/${id}`, { method: 'DELETE' })
   },
 }

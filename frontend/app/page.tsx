@@ -95,7 +95,9 @@ export default function App() {
       if (!files || files.length === 0) {
         throw new Error('Select an inspection image before starting analysis.')
       }
-      await InspectionsService.analyzeImage(created.id, files[0])
+      for (const file of files) {
+        await InspectionsService.analyzeImage(created.id, file)
+      }
       setShowPreprocessing(false)
       setCurrentTab('Analysis Results')
     } catch (err) {

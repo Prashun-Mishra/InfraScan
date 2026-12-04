@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{_DEFAULT_DB}")
+    SEED_DEMO_DATA: bool = True
     
     # CORS — list every allowed origin; wildcard "*" cannot be used with allow_credentials=True
     BACKEND_CORS_ORIGINS: List[str] = [

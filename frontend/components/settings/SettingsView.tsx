@@ -1,21 +1,36 @@
 'use client'
 
-import React, { useState } from 'react'
-import { Bell, Check, Database, Globe, Lock, Palette, Save, Sliders, Shield } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { Check, Save } from 'lucide-react'
+import { API_BASE_URL } from '@/lib/api/client'
+import { DEFAULT_PREFERENCES, PreferencesService, WorkspacePreferences } from '@/lib/api/preferences.service'
 
 export function SettingsView() {
   const [activeTab, setActiveTab] = useState<'General' | 'Inspection Defaults' | 'Notifications' | 'API'>('General')
   const [savedNotice, setSavedNotice] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
-  // Settings State
-  const [measurementUnit, setMeasurementUnit] = useState('Pixel Dimensions (Default Uncalibrated)')
-  const [autoEnhance, setAutoEnhance] = useState(true)
-  const [alertThreshold, setAlertThreshold] = useState('Severe')
-  const [apiEndpoint, setApiEndpoint] = useState('http://localhost:8000')
+  const [preferences, setPreferences] = useState<WorkspacePreferences>(DEFAULT_PREFERENCES)
 
-  const handleSave = () => {
-    setSavedNotice(true)
-    setTimeout(() => setSavedNotice(false), 2500)
+  useEffect(() => {
+    PreferencesService.get()
+      .then(setPreferences)
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Could not load saved settings.'))
+  }, [])
+
+  const handleSave = async () => {
+    setIsSaving(true)
+    setLoadError(null)
+    try {
+      setPreferences(await PreferencesService.save(preferences))
+      setSavedNotice(true)
+      window.setTimeout(() => setSavedNotice(false), 2500)
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Settings were not saved.')
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
@@ -28,7 +43,7 @@ export function SettingsView() {
           <p>Configure model inference defaults, measurement calibration policies, and integration endpoints.</p>
         </div>
         <div className="heading-actions">
-          <button className="button primary" onClick={handleSave}>
+          <button className="button primary" onClick={handleSave} disabled={isSaving}>
             <Save className="w-3.5 h-3.5" /> Save Configuration
           </button>
         </div>
@@ -37,7 +52,12 @@ export function SettingsView() {
       {savedNotice && (
         <div className="mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs flex items-center gap-2">
           <Check className="w-4 h-4 text-emerald-600" />
-          Settings successfully updated in workspace memory.
+          Settings saved to your account.
+        </div>
+      )}
+      {loadError && (
+        <div role="alert" className="mt-4 p-3 bg-red-50 border border-red-200 text-red-800 rounded-lg text-xs">
+          {loadError}
         </div>
       )}
 
@@ -76,8 +96,8 @@ export function SettingsView() {
               <label>Default Crack Measurement Units</label>
               <select
                 className="form-select"
-                value={measurementUnit}
-                onChange={(e) => setMeasurementUnit(e.target.value)}
+                value={preferences.measurementUnit}
+                onChange={(e) => setPreferences((current) => ({ ...current, measurementUnit: e.target.value }))}
               >
                 <option value="Pixel Dimensions (Default Uncalibrated)">
                   Pixel Dimensions (Default Uncalibrated)
@@ -105,8 +125,8 @@ export function SettingsView() {
               </div>
               <input
                 type="checkbox"
-                checked={autoEnhance}
-                onChange={(e) => setAutoEnhance(e.target.checked)}
+                checked={preferences.autoEnhance}
+                onChange={(e) => setPreferences((current) => ({ ...current, autoEnhance: e.target.checked }))}
                 className="w-4 h-4"
               />
             </div>
@@ -115,8 +135,8 @@ export function SettingsView() {
               <label>Severe Damage Escalation Threshold</label>
               <select
                 className="form-select"
-                value={alertThreshold}
-                onChange={(e) => setAlertThreshold(e.target.value)}
+                value={preferences.alertThreshold}
+                onChange={(e) => setPreferences((current) => ({ ...current, alertThreshold: e.target.value }))}
               >
                 <option value="Critical">Critical Only (Structural Failure Danger)</option>
                 <option value="Severe">Severe & Critical (Immediate Shoring)</option>
@@ -134,15 +154,15 @@ export function SettingsView() {
 
             <div className="space-y-2">
               <label className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded cursor-pointer">
-                <input type="checkbox" defaultChecked />
+                <input type="checkbox" checked={preferences.notificationInspectionAssigned} onChange={(e) => setPreferences((current) => ({ ...current, notificationInspectionAssigned: e.target.checked }))} />
                 <span>Notify when a new inspection is assigned to field team</span>
               </label>
               <label className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded cursor-pointer">
-                <input type="checkbox" defaultChecked />
+                <input type="checkbox" checked={preferences.notificationCriticalDamage} onChange={(e) => setPreferences((current) => ({ ...current, notificationCriticalDamage: e.target.checked }))} />
                 <span>Trigger immediate alert when Critical shear crack is flagged</span>
               </label>
               <label className="flex items-center gap-2 p-2 hover:bg-slate-50 rounded cursor-pointer">
-                <input type="checkbox" defaultChecked />
+                <input type="checkbox" checked={preferences.notificationWorkOrderClosed} onChange={(e) => setPreferences((current) => ({ ...current, notificationWorkOrderClosed: e.target.checked }))} />
                 <span>Notify certifying engineer when work orders are closed</span>
               </label>
             </div>
@@ -159,12 +179,12 @@ export function SettingsView() {
               <label>FastAPI Base Service Endpoint</label>
               <input
                 className="form-input font-mono"
-                value={apiEndpoint}
-                onChange={(e) => setApiEndpoint(e.target.value)}
+                value={API_BASE_URL}
+                readOnly
                 placeholder="http://localhost:8000"
               />
               <span className="text-[10px] text-slate-400">
-                When offline or unset, InfraScan runs in autonomous client-side demo mode.
+                The backend endpoint is set by deployment configuration and cannot be changed from the browser.
               </span>
             </div>
           </div>

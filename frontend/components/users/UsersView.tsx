@@ -12,7 +12,6 @@ import {
   FileCheck,
   Info,
 } from 'lucide-react'
-import { DEMO_USERS } from '@/lib/api/mock-data'
 import { User, UserRole } from '@/types'
 import { UsersService } from '@/lib/api/users.service'
 
@@ -25,7 +24,8 @@ const ROLES: UserRole[] = [
 ]
 
 export function UsersView() {
-  const [users, setUsers] = useState<User[]>(DEMO_USERS)
+  const [users, setUsers] = useState<User[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [showInviteModal, setShowInviteModal] = useState(false)
 
@@ -39,10 +39,8 @@ export function UsersView() {
 
   useEffect(() => {
     UsersService.getAll()
-      .then((data) => {
-        if (data && data.length > 0) setUsers(data)
-      })
-      .catch(() => {})
+      .then(setUsers)
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Users could not be loaded.'))
   }, [])
 
   const filtered = users.filter((u) =>
@@ -50,24 +48,22 @@ export function UsersView() {
   )
 
   const handleRoleChange = async (id: string, newRole: UserRole) => {
-    setUsers(users.map((u) => (u.id === id ? { ...u, role: newRole } : u)))
     try {
-      await UsersService.updateRole(id, newRole)
-    } catch (e) {
-      console.warn('Role update notice:', e)
+      const updated = await UsersService.updateRole(id, newRole)
+      setUsers((current) => current.map((user) => user.id === id ? updated : user))
+    } catch (error) {
+      alert(error instanceof Error ? `Role was not saved: ${error.message}` : 'Role was not saved.')
     }
   }
 
   const handleToggleStatus = async (id: string) => {
     const target = users.find((u) => u.id === id)
     const newStatus = target?.status === 'Active' ? 'Inactive' : 'Active'
-    setUsers(
-      users.map((u) => (u.id === id ? { ...u, status: newStatus } : u))
-    )
     try {
-      await UsersService.toggleStatus(id, newStatus)
-    } catch (e) {
-      console.warn('Status toggle notice:', e)
+      const updated = await UsersService.toggleStatus(id, newStatus)
+      setUsers((current) => current.map((user) => user.id === id ? updated : user))
+    } catch (error) {
+      alert(error instanceof Error ? `Status was not saved: ${error.message}` : 'Status was not saved.')
     }
   }
 
@@ -85,13 +81,10 @@ export function UsersView() {
     }
     try {
       const created = await UsersService.create(createdPayload)
-      setUsers([created, ...users])
+      setUsers((current) => [created, ...current])
     } catch {
-      const fallbackUser: User = {
-        ...createdPayload,
-        id: `USR-00${users.length + 1}`,
-      }
-      setUsers([fallbackUser, ...users])
+      alert('User was not saved. Check the backend connection and try again.')
+      return
     }
     setShowInviteModal(false)
   }
@@ -115,6 +108,7 @@ export function UsersView() {
       </section>
 
       {/* Security Disclaimer (§ 16) */}
+      {loadError && <div role="alert" className="panel mt-4 text-sm text-red-700">{loadError}</div>}
       <div className="mt-4 bg-slate-50 border border-slate-200 p-3 rounded-lg flex items-start gap-2 text-xs text-slate-600">
         <Info className="w-4 h-4 text-blue-600 flex-none mt-0.5" />
         <div>

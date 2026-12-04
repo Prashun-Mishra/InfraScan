@@ -7,8 +7,11 @@ from app.models.inspection import Inspection
 from app.models.maintenance import MaintenanceWorkOrder
 from app.models.model_version import ModelVersion
 from app.models.report import InspectionReport
+from app.models.notification import NotificationRecord
+from app.models.user_preference import UserPreference
 from app.models.media import MediaFile
 from app.core.security import get_password_hash
+from app.core.config import settings
 
 DEMO_USERS_SEED = [
     {
@@ -361,6 +364,9 @@ DEMO_REPORTS_SEED = [
 
 def init_db(db: Session):
     Base.metadata.create_all(bind=engine)
+
+    if not settings.SEED_DEMO_DATA:
+        return
     
     # 1. Seed users
     if db.query(User).count() == 0:

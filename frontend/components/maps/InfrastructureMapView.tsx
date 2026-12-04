@@ -12,7 +12,6 @@ import {
   ExternalLink,
   Info,
 } from 'lucide-react'
-import { DEMO_ASSETS } from '@/lib/api/mock-data'
 import { InfrastructureAsset } from '@/types'
 import { AssetsService } from '@/lib/api/assets.service'
 
@@ -25,21 +24,20 @@ export function InfrastructureMapView({ onNavigate }: InfrastructureMapViewProps
   const mapInstanceRef = useRef<any>(null)
   const markersRef = useRef<any[]>([])
 
-  const [assets, setAssets] = useState<InfrastructureAsset[]>(DEMO_ASSETS)
+  const [assets, setAssets] = useState<InfrastructureAsset[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [selectedType, setSelectedType] = useState<string>('ALL')
   const [selectedSeverity, setSelectedSeverity] = useState<string>('ALL')
-  const [selectedAsset, setSelectedAsset] = useState<InfrastructureAsset | null>(DEMO_ASSETS[0])
+  const [selectedAsset, setSelectedAsset] = useState<InfrastructureAsset | null>(null)
 
   useEffect(() => {
     AssetsService.getAll()
       .then((data) => {
-        if (data && data.length > 0) {
-          setAssets(data)
-          setSelectedAsset(data[0])
-        }
+        setAssets(data)
+        setSelectedAsset(data[0] || null)
       })
-      .catch(() => {})
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Assets could not be loaded.'))
   }, [])
 
   const filteredAssets = assets.filter((asset) => {
@@ -175,6 +173,7 @@ export function InfrastructureMapView({ onNavigate }: InfrastructureMapViewProps
 
   return (
     <div className="page-wrap">
+      {loadError && <div role="alert" className="panel mb-4 text-sm text-red-700">{loadError}</div>}
       {/* Header */}
       <section className="page-heading">
         <div>

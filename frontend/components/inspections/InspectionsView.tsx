@@ -14,7 +14,6 @@ import {
   Layers,
   FileCheck,
 } from 'lucide-react'
-import { DEMO_INSPECTIONS } from '@/lib/api/mock-data'
 import { Inspection, InspectionStatus, DamageSeverity } from '@/types'
 import { InspectionsService } from '@/lib/api/inspections.service'
 
@@ -24,17 +23,16 @@ interface InspectionsViewProps {
 }
 
 export function InspectionsView({ onNavigate, onOpenNewInspection }: InspectionsViewProps) {
-  const [inspections, setInspections] = useState<Inspection[]>(DEMO_INSPECTIONS)
+  const [inspections, setInspections] = useState<Inspection[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [severityFilter, setSeverityFilter] = useState<string>('ALL')
 
   useEffect(() => {
     InspectionsService.getAll()
-      .then((data) => {
-        if (data && data.length > 0) setInspections(data)
-      })
-      .catch(() => {})
+      .then(setInspections)
+      .catch((error) => setLoadError(error instanceof Error ? error.message : 'Inspections could not be loaded.'))
   }, [])
 
   const filtered = inspections.filter((insp) => {
@@ -108,6 +106,7 @@ export function InspectionsView({ onNavigate, onOpenNewInspection }: Inspections
       </div>
 
       {/* Inspections Table */}
+      {loadError && <div role="alert" className="panel mt-4 text-sm text-red-700">{loadError}</div>}
       <div className="panel table-panel mt-4">
         <div className="table-scroll">
           <table>
@@ -125,6 +124,9 @@ export function InspectionsView({ onNavigate, onOpenNewInspection }: Inspections
               </tr>
             </thead>
             <tbody>
+              {filtered.length === 0 && (
+                <tr><td colSpan={9} className="py-8 text-center text-slate-500">No inspections are stored yet.</td></tr>
+              )}
               {filtered.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50">
                   <td>

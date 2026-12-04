@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.maintenance import MaintenanceWorkOrder
+from app.models.user import User
+from app.services.notifications import create_notification
 from app.schemas.maintenance import (
     MaintenanceWorkOrderResponse,
     MaintenanceWorkOrderCreate,
@@ -59,6 +61,16 @@ def create_work_order(data_in: MaintenanceWorkOrderCreate, db: Session = Depends
         follow_up_inspection_required=data_in.follow_up_inspection_required if data_in.follow_up_inspection_required is not None else True,
     )
     db.add(item)
+    assigned_user = db.query(User).filter(User.name == item.assigned_engineer).first()
+    create_notification(
+        db,
+        assigned_user.id if assigned_user else None,
+        "Maintenance task assigned",
+        f"Work order {item.id} assigned",
+        f"{item.title} for {item.asset_name} is assigned to you.",
+        "Info",
+        "Maintenance & Work Orders",
+    )
     db.commit()
     db.refresh(item)
     return item
