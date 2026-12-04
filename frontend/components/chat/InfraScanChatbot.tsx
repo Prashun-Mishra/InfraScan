@@ -26,13 +26,20 @@ const SUGGESTED_QUERIES = [
 ]
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)
   return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**')) {
       return (
         <strong key={i} className="font-semibold text-slate-900">
           {part.slice(2, -2)}
         </strong>
+      )
+    }
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
+      return (
+        <em key={i} className="italic text-slate-800">
+          {part.slice(1, -1)}
+        </em>
       )
     }
     if (part.startsWith('`') && part.endsWith('`')) {
@@ -281,7 +288,7 @@ export function InfraScanChatbot() {
             )}
           </div>
 
-          <div className="px-3 py-2 border-t border-slate-100 bg-white flex gap-1.5 overflow-x-auto">
+          <div className="px-3 py-2 border-t border-slate-100 bg-white flex flex-wrap gap-1.5">
             {SUGGESTED_QUERIES.map((q) => (
               <button
                 key={q}
