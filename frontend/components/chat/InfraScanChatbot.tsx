@@ -1,0 +1,223 @@
+'use client'
+
+import React, { useState, useRef, useEffect } from 'react'
+import { MessageSquare, X, Send, Sparkles, Database, Loader2, Bot, User } from 'lucide-react'
+import { apiFetch } from '@/lib/api/client'
+
+interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  sources?: string[]
+  mode?: string
+}
+
+interface ChatApiResponse {
+  answer: string
+  sources: string[]
+  mode: string
+}
+
+const SUGGESTED_QUERIES = [
+  'Which assets are Critical or Poor?',
+  'Summarize recent inspections and crack widths',
+  'Show open maintenance work orders',
+  'How does severity scoring work?',
+]
+
+export function InfraScanChatbot() {
+  const [open, setOpen] = useState(false)
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    {
+      id: 'welcome',
+      role: 'assistant',
+      content:
+        'Hi! I am the **InfraScan RAG Assistant**. Ask me anything about the platform or live database records (assets, inspections, crack measurements, work orders, or reports).',
+      sources: ['Docs: Platform Overview', 'Live Database'],
+    },
+  ])
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    }
+  }, [messages, open, loading])
+
+  const sendMessage = async (textOverride?: string) => {
+    const query = (textOverride ?? input).trim()
+    if (!query || loading) return
+
+    const userMsg: ChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      content: query,
+    }
+    const nextMessages = [...messages, userMsg]
+    setMessages(nextMessages)
+    if (!textOverride) setInput('')
+    setLoading(true)
+
+    try {
+      const history = nextMessages
+        .filter((m) => m.id !== 'welcome')
+        .slice(-6)
+        .map((m) => ({ role: m.role, content: m.content }))
+
+      const res = await apiFetch<ChatApiResponse>('/api/v1/chat', {
+        method: 'POST',
+        body: JSON.stringify({ query, history }),
+      })
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          content: res.data.answer,
+          sources: res.data.sources,
+          mode: res.data.mode,
+        },
+      ])
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          role: 'assistant',
+          content: `Could not reach the RAG assistant right now (${err instanceof Error ? err.message : 'network error'}). Please ensure the backend service is online.`,
+        },
+      ])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      {!open && (
+        <button
+          onClick={() => setOpen(true)}
+          aria-label="Open InfraScan AI Assistant"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-full bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-lg hover:bg-slate-800 transition-all border border-slate-700"
+        >
+          <Sparkles className="w-4 h-4 text-blue-400" />
+          <span>Ask InfraScan AI</span>
+        </button>
+      )}
+
+      {open && (
+        <div className="fixed bottom-5 right-5 z-50 flex flex-col w-[380px] max-w-[calc(100vw-2rem)] h-[540px] max-h-[calc(100vh-3rem)] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-4 py-3 bg-slate-900 text-white">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-blue-600/20 border border-blue-400/30 flex items-center justify-center">
+                <Bot className="w-4 h-4 text-blue-400" />
+              </div>
+              <div>
+                <div className="text-sm font-semibold leading-tight">InfraScan RAG Agent</div>
+                <div className="flex items-center gap-1 text-[10px] text-slate-300">
+                  <Database className="w-3 h-3 text-emerald-400" />
+                  <span>Docs + Live PostgreSQL Data</span>
+                </div>
+              </div>
+            </div>
+            <button
+              onClick={() => setOpen(false)}
+              aria-label="Close chat"
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div ref={scrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50">
+            {messages.map((m) => (
+              <div
+                key={m.id}
+                className={`flex gap-2 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
+              >
+                {m.role === 'assistant' && (
+                  <div className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <Bot className="w-3.5 h-3.5" />
+                  </div>
+                )}
+                <div
+                  className={`max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap ${
+                    m.role === 'user'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white text-slate-800 border border-slate-200 shadow-xs'
+                  }`}
+                >
+                  {m.content}
+                  {m.sources && m.sources.length > 0 && (
+                    <div className="mt-2 pt-1.5 border-t border-slate-100 flex flex-wrap gap-1">
+                      {m.sources.map((src, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600"
+                        >
+                          {src}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {m.role === 'user' && (
+                  <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 mt-0.5">
+                    <User className="w-3.5 h-3.5" />
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {loading && (
+              <div className="flex items-center gap-2 text-xs text-slate-500 pl-8">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                <span>Querying database & docs...</span>
+              </div>
+            )}
+          </div>
+
+          <div className="px-3 py-2 border-t border-slate-100 bg-white flex gap-1.5 overflow-x-auto">
+            {SUGGESTED_QUERIES.map((q) => (
+              <button
+                key={q}
+                onClick={() => sendMessage(q)}
+                disabled={loading}
+                className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[10px] font-medium text-slate-700 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              sendMessage()
+            }}
+            className="flex items-center gap-2 p-2.5 border-t border-slate-200 bg-white"
+          >
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about assets, cracks, work orders..."
+              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || loading}
+              className="rounded-lg bg-blue-600 p-2 text-white hover:bg-blue-700 disabled:opacity-40 transition-colors"
+              aria-label="Send message"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+    </>
+  )
+}

@@ -11,6 +11,9 @@ from app.api.v1.inspections import router as inspections_router
 from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.models import router as models_router
 from app.api.v1.reports import router as reports_router
+from app.api.v1.notifications import router as notifications_router
+from app.api.v1.preferences import router as preferences_router
+from app.api.v1.chat import router as chat_router
 from sqlalchemy import text
 from app.db.session import SessionLocal, engine, get_db
 from app.db.init_db import init_db
@@ -70,6 +73,9 @@ app.include_router(inspections_router, prefix=f"{settings.API_V1_STR}/inspection
 app.include_router(maintenance_router, prefix=f"{settings.API_V1_STR}/work-orders", tags=["Maintenance Work Orders"])
 app.include_router(models_router, prefix=f"{settings.API_V1_STR}/models", tags=["AI Model Benchmarks & Governance"])
 app.include_router(reports_router, prefix=f"{settings.API_V1_STR}/reports", tags=["Inspection Audit Reports"])
+app.include_router(notifications_router, prefix=f"{settings.API_V1_STR}/notifications", tags=["Notifications"])
+app.include_router(preferences_router, prefix=f"{settings.API_V1_STR}/preferences", tags=["User Preferences"])
+app.include_router(chat_router, prefix=f"{settings.API_V1_STR}/chat", tags=["RAG AI Assistant"])
 
 @app.get("/")
 def root():

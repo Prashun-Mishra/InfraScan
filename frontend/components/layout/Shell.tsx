@@ -31,6 +31,7 @@ import {
 import { DEMO_USERS } from '@/lib/api/mock-data'
 import { User, UserRole } from '@/types'
 import { NotificationsService } from '@/lib/api/notifications.service'
+import { InfraScanChatbot } from '@/components/chat/InfraScanChatbot'
 
 export type NavItemKey =
   | 'Dashboard'
@@ -392,6 +393,7 @@ export function Shell({
 
         {children}
       </main>
+      <InfraScanChatbot />
     </div>
   )
 }
