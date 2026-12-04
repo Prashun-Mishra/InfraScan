@@ -1,4 +1,5 @@
 import datetime
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from app.db.session import engine, Base
 from app.models.user import User
@@ -362,8 +363,19 @@ DEMO_REPORTS_SEED = [
     }
 ]
 
+def _ensure_schema_columns():
+    """Add any new columns to pre-existing tables (e.g. Render PostgreSQL / local SQLite)."""
+    inspector = inspect(engine)
+    if "inspections" in inspector.get_table_names():
+        existing_cols = {c["name"] for c in inspector.get_columns("inspections")}
+        if "notes" not in existing_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE inspections ADD COLUMN notes VARCHAR"))
+
+
 def init_db(db: Session):
     Base.metadata.create_all(bind=engine)
+    _ensure_schema_columns()
 
     if not settings.SEED_DEMO_DATA:
         return
