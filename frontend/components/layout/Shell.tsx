@@ -28,10 +28,9 @@ import {
   Clock3,
   LogOut,
 } from 'lucide-react'
-import { DEMO_NOTIFICATIONS, DEMO_USERS } from '@/lib/api/mock-data'
-import { User, UserRole, NotificationItem } from '@/types'
-import { InspectionsService } from '@/lib/api/inspections.service'
-import { MaintenanceService } from '@/lib/api/maintenance.service'
+import { DEMO_USERS } from '@/lib/api/mock-data'
+import { User, UserRole } from '@/types'
+import { NotificationsService } from '@/lib/api/notifications.service'
 
 export type NavItemKey =
   | 'Dashboard'
@@ -69,60 +68,37 @@ export function Shell({
 }: ShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
-  const [notifications, setNotifications] = useState(DEMO_NOTIFICATIONS)
+  const [notifications, setNotifications] = useState<Awaited<ReturnType<typeof NotificationsService.getAll>>>([])
   const [selectedRole, setSelectedRole] = useState<UserRole>(currentUser.role || 'Infrastructure Manager')
   const [roleMenuOpen, setRoleMenuOpen] = useState(false)
 
   const unreadCount = notifications.filter((n) => !n.isRead).length
 
   useEffect(() => {
-    Promise.all([
-      InspectionsService.getAll().catch(() => []),
-      MaintenanceService.getAll().catch(() => []),
-    ]).then(([insps, wos]) => {
-      const dynamicNotes: NotificationItem[] = []
-      // Check for recent 2026 inspections
-      const recentInsps = insps.filter((i) => i.id.includes('2026') || (i.date && i.date.includes('2026')))
-      for (const i of recentInsps) {
-        dynamicNotes.push({
-          id: `NOTIF-${i.id}`,
-          category:
-            i.overallSeverity === 'Critical' || i.overallSeverity === 'Severe'
-              ? 'Severe damage identified'
-              : 'Engineering review required',
-          title: `Survey ${i.id} completed for ${i.assetName}`,
-          description: `YOLOv11 segmented ${i.findingsCount || 1} defect finding(s) with ${i.overallSeverity} severity.`,
-          timestamp: 'Just now',
-          isRead: false,
-          severity:
-            i.overallSeverity === 'Critical' || i.overallSeverity === 'Severe' ? 'Critical' : 'Warning',
-          linkTo: 'Analysis Results',
-        })
+    let active = true
+    const refreshNotifications = async () => {
+      try {
+        const rows = await NotificationsService.getAll()
+        if (active) setNotifications(rows)
+      } catch (error) {
+        console.warn('Notifications could not be loaded from the database:', error)
       }
-      // Check for recent 2026 work orders
-      const recentWos = wos.filter(
-        (w) => w.id.includes('2026') || (w.createdAt && w.createdAt.includes('2026'))
-      )
-      for (const w of recentWos) {
-        dynamicNotes.push({
-          id: `NOTIF-${w.id}`,
-          category: 'Maintenance task assigned',
-          title: `Work Order ${w.id} issued to ${w.assignedTeam}`,
-          description: `${w.title} (${w.status}) for ${w.assetName}.`,
-          timestamp: 'Today',
-          isRead: false,
-          severity: 'Info',
-          linkTo: 'Maintenance & Work Orders',
-        })
-      }
-      if (dynamicNotes.length > 0) {
-        setNotifications([...dynamicNotes, ...DEMO_NOTIFICATIONS.slice(0, 2)])
-      }
-    })
+    }
+    refreshNotifications()
+    const intervalId = window.setInterval(refreshNotifications, 30_000)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
   }, [])
 
-  const markAllRead = () => {
-    setNotifications(notifications.map((n) => ({ ...n, isRead: true })))
+  const markAllRead = async () => {
+    try {
+      await NotificationsService.markAllAsRead()
+      setNotifications((current) => current.map((notification) => ({ ...notification, isRead: true })))
+    } catch (error) {
+      console.warn('Notifications could not be marked read:', error)
+    }
   }
 
   const navGroups = [
@@ -324,14 +300,6 @@ export function Shell({
 
           <div className="top-actions">
             <button
-              className="button primary text-xs py-1.5 px-3"
-              onClick={onOpenNewInspection}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>New Inspection</span>
-            </button>
-
-            <button
               className="icon-button"
               onClick={() => setNotificationsOpen(!notificationsOpen)}
               aria-label="Notifications"
@@ -383,6 +351,11 @@ export function Shell({
                   key={notif.id}
                   className={`cursor-pointer ${notif.isRead ? 'opacity-70' : ''}`}
                   onClick={() => {
+                    if (!notif.isRead) {
+                      NotificationsService.markAsRead(notif.id)
+                        .then(() => setNotifications((current) => current.map((item) => item.id === notif.id ? { ...item, isRead: true } : item)))
+                        .catch((error) => console.warn('Notification read state was not saved:', error))
+                    }
                     if (notif.linkTo) onSelectTab(notif.linkTo as NavItemKey)
                     setNotificationsOpen(false)
                   }}

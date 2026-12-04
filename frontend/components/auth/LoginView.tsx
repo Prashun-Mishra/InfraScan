@@ -164,7 +164,6 @@ export function LoginView({ onLogin }: LoginViewProps) {
             <div>
               <div className="flex justify-between items-center mb-1.5">
                 <label className="text-xs font-semibold text-slate-300">Password</label>
-                <span className="text-[11px] text-slate-500">Default: password123</span>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
