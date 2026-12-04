@@ -274,6 +274,34 @@ def _query_database(db: Session, query: str) -> Dict[str, Any]:
     }
 
 
+_CACHED_GEMINI_MODEL: Optional[str] = None
+
+
+def _discover_gemini_models(gemini_key: str) -> List[str]:
+    """Query Google AI Studio ListModels to find models supporting generateContent."""
+    try:
+        resp = requests.get(
+            f"https://generativelanguage.googleapis.com/v1beta/models?key={gemini_key}",
+            timeout=10,
+        )
+        if not resp.ok:
+            print(f"[RAG] ListModels HTTP {resp.status_code}: {resp.text.replace(chr(10), ' ')[:250]}")
+            return []
+        models = resp.json().get("models", [])
+        usable = [
+            m["name"].replace("models/", "")
+            for m in models
+            if "generateContent" in m.get("supportedGenerationMethods", [])
+        ]
+        # Prefer flash models first for speed
+        flash_first = sorted(usable, key=lambda n: (0 if "flash" in n else 1, n))
+        print(f"[RAG] Discovered Gemini models: {flash_first[:6]}")
+        return flash_first[:6]
+    except Exception as e:
+        print(f"[RAG] ListModels failed: {e}")
+        return []
+
+
 def _call_llm_if_configured(
     query: str,
     db_context: str,
@@ -291,11 +319,22 @@ def _call_llm_if_configured(
         f"### User Question\n{query}"
     )
 
+    global _CACHED_GEMINI_MODEL
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:
-        for gemini_model in ("gemini-2.5-flash", "gemini-2.0-flash"):
+        candidates = []
+        if _CACHED_GEMINI_MODEL:
+            candidates.append(_CACHED_GEMINI_MODEL)
+        candidates.extend(["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-1.5-flash-latest"])
+        tried = set()
+
+        def _try_gemini(model_name: str) -> Optional[str]:
+            global _CACHED_GEMINI_MODEL
+            if model_name in tried:
+                return None
+            tried.add(model_name)
             try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={gemini_key}"
                 resp = requests.post(
                     url,
                     json={
@@ -308,11 +347,25 @@ def _call_llm_if_configured(
                     data = resp.json()
                     text = data["candidates"][0]["content"]["parts"][0]["text"]
                     if text:
+                        _CACHED_GEMINI_MODEL = model_name
                         return text.strip()
                 else:
-                    print(f"[RAG] Gemini ({gemini_model}) HTTP {resp.status_code}: {resp.text[:200]}")
+                    msg = resp.text.replace("\n", " ")[:250]
+                    print(f"[RAG] Gemini ({model_name}) HTTP {resp.status_code}: {msg}")
             except Exception as e:
-                print(f"[RAG] Gemini ({gemini_model}) fallback notice: {e}")
+                print(f"[RAG] Gemini ({model_name}) fallback notice: {e}")
+            return None
+
+        for m in candidates:
+            ans = _try_gemini(m)
+            if ans:
+                return ans
+
+        # Auto-discover exact model IDs supported by this API key
+        for m in _discover_gemini_models(gemini_key):
+            ans = _try_gemini(m)
+            if ans:
+                return ans
 
     openai_key = os.getenv("OPENAI_API_KEY", "").strip() or os.getenv("GROQ_API_KEY", "").strip()
     if openai_key:
