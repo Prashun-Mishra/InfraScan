@@ -187,29 +187,26 @@ def download_report_pdf(report_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Report not found")
 
     reports_dir = os.path.join(settings.UPLOAD_DIR, "reports")
+    payload = {
+        "id": item.id,
+        "inspection_id": item.inspection_id,
+        "asset_id": item.asset_id,
+        "asset_name": item.asset_name,
+        "asset_type": item.asset_type,
+        "generated_at": str(item.generated_at),
+        "generated_by": item.generated_by,
+        "severity": item.severity,
+        "findings_summary": item.findings_summary,
+        "recommendations": item.recommendations,
+        "model_version": item.model_version,
+    }
+    pdf_url = generate_pdf_report(
+        payload,
+        output_dir=reports_dir,
+    )
+    save_media_to_db(db, pdf_url, os.path.join(reports_dir, os.path.basename(pdf_url)))
+    db.commit()
     pdf_path = os.path.join(reports_dir, f"{report_id}.pdf")
-    if not os.path.exists(pdf_path):
-        # Regenerate if not on disk
-        payload = {
-            "id": item.id,
-            "inspection_id": item.inspection_id,
-            "asset_id": item.asset_id,
-            "asset_name": item.asset_name,
-            "asset_type": item.asset_type,
-            "generated_at": str(item.generated_at),
-            "generated_by": item.generated_by,
-            "severity": item.severity,
-            "findings_summary": item.findings_summary,
-            "recommendations": item.recommendations,
-            "model_version": item.model_version,
-        }
-        pdf_url = generate_pdf_report(
-            payload,
-            output_dir=reports_dir,
-        )
-        save_media_to_db(db, pdf_url, os.path.join(reports_dir, os.path.basename(pdf_url)))
-        db.commit()
-        pdf_path = os.path.join(reports_dir, f"{report_id}.pdf")
 
     if os.path.exists(pdf_path):
         return FileResponse(
